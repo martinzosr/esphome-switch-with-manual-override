@@ -1,0 +1,104 @@
+esphome:
+  name: esphome-web-c3cd74
+  friendly_name: BedroomLight
+
+esp8266:
+  board: d1_mini
+
+# Enable logging
+logger:
+
+# Enable Home Assistant API
+api:
+  reboot_timeout: 0s
+  encryption:
+    key: {YOUR KEY}
+
+ota:
+  platform: esphome
+  password: {YOUR PASSWORD}
+
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  fast_connect: true     # Skip scanning, connect faster if AP known
+  power_save_mode: none  # Lower latency for button presses
+  # Enable fallback hotspot (captive portal) in case wifi connection fails
+  ap:
+    ssid: "Esphome-Web-C3Cd74"
+    password: {YOUR FALLBACK PASSWORD}
+
+
+# PWM output to MOSFET
+output:
+  - platform: esp8266_pwm
+    id: pwm_output
+    pin: D1
+    frequency: 1000 Hz
+
+light:
+  - platform: monochromatic
+    name: "PWM Lamp"
+    output: pwm_output
+    id: lamp
+    default_transition_length: 0.3s
+
+# Button input
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: D5
+      mode: INPUT_PULLUP
+      inverted: true
+    id: lamp_button
+    on_click:
+      min_length: 10ms
+      max_length: 750ms
+      then:
+        - light.toggle: lamp
+    on_multi_click:
+      - timing:
+          - ON for at least 400ms
+        then:
+          - script.execute: dimmer_loop
+          
+  - platform: gpio
+    pin: 
+      number: D3
+      inverted: True
+      mode:
+        input: true
+        pullup: true
+    name: "lampButton"
+
+# Dimming script
+script:
+  - id: dimmer_loop
+    mode: restart
+    then:
+      - while:
+          condition:
+            binary_sensor.is_on: lamp_button
+          then:
+            - lambda: |-
+                static bool increasing = true;
+                float brightness = id(lamp).current_values.get_brightness();
+                if (increasing) {
+                  brightness += 0.02;
+                  if (brightness >= 1.0) {
+                    brightness = 1.0;
+                    increasing = false;
+                  }
+                } else {
+                  brightness -= 0.02;
+                  if (brightness <= 0.05) {
+                    brightness = 0.05;
+                    increasing = true;
+                  }
+                }
+                auto call = id(lamp).turn_on();
+                call.set_brightness(brightness);
+                call.set_transition_length(0);
+                call.perform();
+            - delay: 50ms
