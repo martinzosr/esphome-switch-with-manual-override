@@ -1,0 +1,1 @@
+# esphome-switch-with-manual-override
